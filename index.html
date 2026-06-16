@@ -1,0 +1,262 @@
+const videoElement = document.getElementById("video");
+const canvasElement = document.getElementById("output");
+const canvasCtx = canvasElement.getContext("2d");
+
+canvasElement.width = window.innerWidth;
+canvasElement.height = window.innerHeight;
+
+// Three.js Scene
+const scene = new THREE.Scene();
+
+const camera3D = new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+1000
+);
+
+const renderer = new THREE.WebGLRenderer({
+alpha:true
+});
+
+renderer.setSize(
+window.innerWidth,
+window.innerHeight
+);
+
+document
+.getElementById("three-container")
+.appendChild(renderer.domElement);
+
+camera3D.position.z = 5;
+
+// Anime Energy Cube
+const geometry =
+new THREE.BoxGeometry(1,1,1);
+
+const material =
+new THREE.MeshPhongMaterial({
+color:0x00ffff,
+emissive:0x00ffff,
+wireframe:true
+});
+
+const cube =
+new THREE.Mesh(
+geometry,
+material
+);
+
+scene.add(cube);
+
+// Lights
+const light1 =
+new THREE.PointLight(
+0x00ffff,
+5,
+100
+);
+
+light1.position.set(
+0,
+0,
+5
+);
+
+scene.add(light1);
+
+const light2 =
+new THREE.PointLight(
+0xffffff,
+3,
+100
+);
+
+light2.position.set(
+2,
+2,
+5
+);
+
+scene.add(light2);
+
+// Animation
+function animate(){
+
+requestAnimationFrame(animate);
+
+cube.rotation.x += 0.02;
+cube.rotation.y += 0.02;
+
+renderer.render(
+scene,
+camera3D
+);
+
+}
+
+animate();
+
+// Air Drawing
+let drawingPoints = [];
+
+const hands = new Hands({
+locateFile:(file)=>{
+return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+}
+});
+
+hands.setOptions({
+maxNumHands:2,
+modelComplexity:1,
+minDetectionConfidence:0.7,
+minTrackingConfidence:0.7
+});
+
+hands.onResults(results=>{
+
+canvasCtx.save();
+
+canvasCtx.clearRect(
+0,
+0,
+canvasElement.width,
+canvasElement.height
+);
+
+if(results.multiHandLandmarks){
+
+// Draw Hand Skeleton
+for(const landmarks of results.multiHandLandmarks){
+
+drawConnectors(
+canvasCtx,
+landmarks,
+HAND_CONNECTIONS,
+{
+color:'#00FFFF',
+lineWidth:3
+}
+);
+
+drawLandmarks(
+canvasCtx,
+landmarks,
+{
+color:'#FF00FF',
+lineWidth:2
+}
+);
+
+}
+
+// Air Drawing with Index Finger
+const finger =
+results.multiHandLandmarks[0][8];
+
+const x =
+finger.x *
+canvasElement.width;
+
+const y =
+finger.y *
+canvasElement.height;
+
+drawingPoints.push({
+x,
+y
+});
+
+if(drawingPoints.length > 300){
+drawingPoints.shift();
+}
+
+for(let i=1;i<drawingPoints.length;i++){
+
+canvasCtx.beginPath();
+
+canvasCtx.moveTo(
+drawingPoints[i-1].x,
+drawingPoints[i-1].y
+);
+
+canvasCtx.lineTo(
+drawingPoints[i].x,
+drawingPoints[i].y
+);
+
+canvasCtx.strokeStyle =
+`hsl(${i*3},100%,60%)`;
+
+canvasCtx.lineWidth = 6;
+
+canvasCtx.shadowBlur = 20;
+canvasCtx.shadowColor = "#00ffff";
+
+canvasCtx.stroke();
+
+}
+
+// Two-Hand Anime Energy
+if(results.multiHandLandmarks.length===2){
+
+const h1 =
+results.multiHandLandmarks[0][8];
+
+const h2 =
+results.multiHandLandmarks[1][8];
+
+const x1 =
+(h1.x-0.5)*10;
+
+const y1 =
+-(h1.y-0.5)*5;
+
+const x2 =
+(h2.x-0.5)*10;
+
+const y2 =
+-(h2.y-0.5)*5;
+
+cube.position.x =
+(x1+x2)/2;
+
+cube.position.y =
+(y1+y2)/2;
+
+const distance =
+Math.sqrt(
+Math.pow(x2-x1,2)+
+Math.pow(y2-y1,2)
+);
+
+cube.scale.set(
+distance,
+distance,
+distance
+);
+
+}
+
+}
+
+canvasCtx.restore();
+
+});
+
+// Camera
+const cameraFeed =
+new Camera(
+videoElement,
+{
+onFrame:async()=>{
+await hands.send({
+image:videoElement
+});
+},
+width:1280,
+height:720
+}
+);
+
+cameraFeed.start();
